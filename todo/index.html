@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TODO</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px;
+    }
+
+    h1 {
+      font-size: 2.8rem;
+      font-weight: 200;
+      letter-spacing: 0.4em;
+      color: rgba(175, 47, 47, 0.4);
+      margin-bottom: 28px;
+    }
+
+    .card {
+      background: white;
+      width: 100%;
+      max-width: 560px;
+      border-radius: 4px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1), 0 25px 50px rgba(0,0,0,0.12);
+    }
+
+    /* --- Input row --- */
+    .input-row {
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      border-bottom: 1px solid #ededed;
+    }
+
+    #toggle-all {
+      width: 30px;
+      height: 30px;
+      cursor: pointer;
+      color: #e6e6e6;
+      font-size: 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transform: rotate(90deg);
+      transition: color 0.2s;
+      user-select: none;
+    }
+
+    #toggle-all.active { color: #737373; }
+
+    #new-todo {
+      flex: 1;
+      padding: 18px 8px;
+      font-size: 1.1rem;
+      border: none;
+      outline: none;
+      color: #4d4d4d;
+      background: transparent;
+    }
+
+    #new-todo::placeholder { color: #ccc; font-style: italic; }
+
+    /* --- Todo items --- */
+    .todo-item {
+      display: flex;
+      align-items: center;
+      padding: 14px 16px;
+      border-bottom: 1px solid #ededed;
+      gap: 12px;
+    }
+
+    .todo-item:last-child { border-bottom: none; }
+
+    .todo-item input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      cursor: pointer;
+      accent-color: #5cb85c;
+    }
+
+    .todo-text {
+      flex: 1;
+      font-size: 1rem;
+      color: #4d4d4d;
+      word-break: break-word;
+      line-height: 1.4;
+    }
+
+    .todo-item.completed .todo-text {
+      text-decoration: line-through;
+      color: #d9d9d9;
+    }
+
+    .delete-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #cc9a9a;
+      font-size: 1.2rem;
+      opacity: 0;
+      transition: color 0.15s, opacity 0.15s;
+      padding: 2px 4px;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
+    .todo-item:hover .delete-btn { opacity: 1; }
+    .delete-btn:hover { color: #af5b5e; }
+
+    /* --- Footer --- */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      font-size: 0.82rem;
+      color: #777;
+    }
+
+    .filters {
+      display: flex;
+      gap: 4px;
+    }
+
+    .filter-btn {
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 3px;
+      cursor: pointer;
+      padding: 3px 9px;
+      color: inherit;
+      font-size: inherit;
+      transition: border-color 0.1s;
+    }
+
+    .filter-btn:hover { border-color: rgba(175, 47, 47, 0.3); }
+    .filter-btn.active { border-color: rgba(175, 47, 47, 0.25); }
+
+    .clear-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .clear-btn:hover { text-decoration: underline; }
+    .clear-btn:disabled { visibility: hidden; cursor: default; }
+
+    /* --- Empty state --- */
+    .empty-state {
+      padding: 36px;
+      text-align: center;
+      color: #ccc;
+      font-style: italic;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>TODO</h1>
+
+  <div class="card">
+    <div class="input-row">
+      <div id="toggle-all" title="すべて完了 / 未完了に切り替え">❯</div>
+      <input id="new-todo" type="text" placeholder="何をしますか？（Enterで追加）" autofocus>
+    </div>
+    <div id="todo-list"></div>
+    <div class="footer" id="footer" style="display:none">
+      <span id="items-left"></span>
+      <div class="filters">
+        <button class="filter-btn active" data-filter="all">すべて</button>
+        <button class="filter-btn" data-filter="active">未完了</button>
+        <button class="filter-btn" data-filter="completed">完了済</button>
+      </div>
+      <button class="clear-btn" id="clear-completed" disabled>完了を削除</button>
+    </div>
+  </div>
+
+  <script>
+    let todos = JSON.parse(localStorage.getItem('todos') || '[]');
+    let filter = 'all';
+
+    function save() {
+      localStorage.setItem('todos', JSON.stringify(todos));
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function render() {
+      const list = document.getElementById('todo-list');
+      const footer = document.getElementById('footer');
+      const itemsLeft = document.getElementById('items-left');
+      const clearBtn = document.getElementById('clear-completed');
+      const toggleAll = document.getElementById('toggle-all');
+
+      const activeCount = todos.filter(t => !t.completed).length;
+      const hasCompleted = todos.some(t => t.completed);
+      const allCompleted = todos.length > 0 && todos.every(t => t.completed);
+
+      footer.style.display = todos.length > 0 ? 'flex' : 'none';
+      itemsLeft.textContent = `${activeCount} 件残り`;
+      clearBtn.disabled = !hasCompleted;
+      toggleAll.classList.toggle('active', allCompleted);
+
+      // update filter buttons
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filter === filter);
+      });
+
+      const filtered = todos.filter(t =>
+        filter === 'all'       ? true :
+        filter === 'active'    ? !t.completed :
+        /* completed */          t.completed
+      );
+
+      if (todos.length === 0) {
+        list.innerHTML = '';
+        return;
+      }
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="empty-state">該当するタスクがありません</div>';
+        return;
+      }
+
+      list.innerHTML = filtered.map(t => `
+        <div class="todo-item${t.completed ? ' completed' : ''}">
+          <input type="checkbox" ${t.completed ? 'checked' : ''} data-id="${t.id}">
+          <span class="todo-text">${escapeHtml(t.text)}</span>
+          <button class="delete-btn" data-id="${t.id}" title="削除">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function addTodo(text) {
+      text = text.trim();
+      if (!text) return;
+      todos.push({ id: Date.now(), text, completed: false });
+      save();
+      render();
+    }
+
+    function toggleTodo(id) {
+      todos = todos.map(t => t.id === id ? { ...t, completed: !t.completed } : t);
+      save();
+      render();
+    }
+
+    function deleteTodo(id) {
+      todos = todos.filter(t => t.id !== id);
+      save();
+      render();
+    }
+
+    // Add todo on Enter
+    document.getElementById('new-todo').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        addTodo(e.target.value);
+        e.target.value = '';
+      }
+    });
+
+    // Toggle all
+    document.getElementById('toggle-all').addEventListener('click', () => {
+      const allCompleted = todos.every(t => t.completed);
+      todos = todos.map(t => ({ ...t, completed: !allCompleted }));
+      save();
+      render();
+    });
+
+    // Filter buttons
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        filter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    // Clear completed
+    document.getElementById('clear-completed').addEventListener('click', () => {
+      todos = todos.filter(t => !t.completed);
+      save();
+      render();
+    });
+
+    // Delegated events on todo list (checkbox toggle & delete)
+    document.getElementById('todo-list').addEventListener('change', e => {
+      if (e.target.matches('input[type="checkbox"]')) {
+        toggleTodo(Number(e.target.dataset.id));
+      }
+    });
+
+    document.getElementById('todo-list').addEventListener('click', e => {
+      const btn = e.target.closest('.delete-btn');
+      if (btn) deleteTodo(Number(btn.dataset.id));
+    });
+
+    render();
+  </script>
+</body>
+</html>
